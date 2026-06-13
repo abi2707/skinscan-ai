@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SkinScan — AI Skin Analysis</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: #0d0a0e;
+      color: #f0e8f0;
+      min-height: 100vh;
+    }
+
+    .bg-glow {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background: radial-gradient(ellipse 70% 50% at 50% 0%, rgba(216,180,254,0.12) 0%, transparent 70%);
+    }
+
+    .container {
+      position: relative; z-index: 1;
+      max-width: 860px; margin: 0 auto; padding: 40px 20px 80px;
+    }
+
+    header { text-align: center; margin-bottom: 40px; }
+    header h1 {
+      font-size: 2.2rem; font-weight: 300; letter-spacing: 0.1em;
+      background: linear-gradient(135deg, #d8b4fe, #f9a8d4);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    header p { color: rgba(240,232,240,0.5); font-size: 0.9rem; margin-top: 6px; }
+
+    /* Camera section */
+    .camera-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(216,180,254,0.15);
+      border-radius: 20px; padding: 28px;
+      display: flex; flex-direction: column; align-items: center; gap: 20px;
+    }
+
+    #video-wrapper {
+      position: relative; width: 100%; max-width: 440px;
+      border-radius: 14px; overflow: hidden;
+      border: 2px solid rgba(216,180,254,0.2);
+    }
+
+    video, canvas {
+      display: block; width: 100%; border-radius: 12px;
+    }
+    #overlay-canvas {
+      position: absolute; top: 0; left: 0; pointer-events: none;
+    }
+
+    .face-guide {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 55%; aspect-ratio: 3/4;
+      border: 2px dashed rgba(216,180,254,0.35);
+      border-radius: 50% / 45%;
+      pointer-events: none;
+    }
+
+    .btn {
+      padding: 12px 36px; border: none; border-radius: 50px;
+      font-family: 'DM Sans', sans-serif; font-size: 0.95rem; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #a855f7, #ec4899);
+      color: #fff;
+      box-shadow: 0 0 20px rgba(168,85,247,0.35);
+    }
+    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 0 28px rgba(168,85,247,0.5); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    .hint { font-size: 0.8rem; color: rgba(240,232,240,0.4); text-align: center; }
+
+    /* Loading */
+    #loading {
+      display: none; flex-direction: column; align-items: center; gap: 12px; padding: 20px;
+    }
+    .spinner {
+      width: 40px; height: 40px; border-radius: 50%;
+      border: 3px solid rgba(216,180,254,0.1);
+      border-top-color: #a855f7;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Error */
+    #error-msg {
+      display: none;
+      background: rgba(244,63,94,0.1); border: 1px solid rgba(244,63,94,0.3);
+      border-radius: 12px; padding: 14px 18px;
+      color: #fda4af; font-size: 0.9rem; text-align: center;
+    }
+
+    /* Results */
+    #results { display: none; margin-top: 36px; }
+
+    .skin-type-badge {
+      text-align: center; margin-bottom: 28px;
+    }
+    .skin-type-badge .label { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(240,232,240,0.45); }
+    .skin-type-badge .type {
+      font-size: 2.8rem; font-weight: 300; letter-spacing: 0.05em;
+      background: linear-gradient(135deg, #d8b4fe, #f9a8d4);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    }
+    .skin-type-badge .desc { font-size: 0.88rem; color: rgba(240,232,240,0.55); max-width: 480px; margin: 8px auto 0; line-height: 1.6; }
+
+    .concerns {
+      display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 32px;
+    }
+    .concern-tag {
+      padding: 5px 14px; border-radius: 50px; font-size: 0.78rem;
+      background: rgba(249,168,212,0.1); border: 1px solid rgba(249,168,212,0.25); color: #f9a8d4;
+    }
+
+    .routine-section { margin-bottom: 28px; }
+    .routine-section h3 {
+      font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.14em;
+      color: rgba(240,232,240,0.4); margin-bottom: 14px;
+    }
+
+    .step-list { display: flex; flex-direction: column; gap: 10px; }
+    .step {
+      display: flex; align-items: flex-start; gap: 14px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 12px; padding: 14px 16px;
+    }
+    .step-num {
+      width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(168,85,247,0.15); border: 1px solid rgba(168,85,247,0.3);
+      font-size: 0.75rem; font-weight: 600; color: #c084fc;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .step-content { flex: 1; }
+    .step-name { font-size: 0.82rem; font-weight: 500; color: #d8b4fe; margin-bottom: 3px; }
+    .step-detail { font-size: 0.83rem; color: rgba(240,232,240,0.6); line-height: 1.5; }
+
+    .tips-card {
+      background: rgba(168,85,247,0.06); border: 1px solid rgba(168,85,247,0.15);
+      border-radius: 14px; padding: 18px 20px;
+    }
+    .tips-card h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.14em; color: #c084fc; margin-bottom: 12px; }
+    .tips-card ul { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+    .tips-card li { font-size: 0.85rem; color: rgba(240,232,240,0.65); padding-left: 16px; position: relative; line-height: 1.5; }
+    .tips-card li::before { content: '✦'; position: absolute; left: 0; color: #a855f7; font-size: 0.6rem; top: 3px; }
+
+    .scan-again {
+      text-align: center; margin-top: 32px;
+    }
+
+    @media (max-width: 600px) {
+      header h1 { font-size: 1.7rem; }
+      .skin-type-badge .type { font-size: 2rem; }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="container">
+    <header>
+      <h1>SkinScan</h1>
+      <p>AI-powered skin analysis in seconds</p>
+    </header>
+
+    <div class="camera-card" id="camera-section">
+      <div id="video-wrapper">
+        <video id="video" autoplay playsinline muted></video>
+        <canvas id="overlay-canvas"></canvas>
+        <div class="face-guide"></div>
+      </div>
+
+      <p class="hint">Position your face inside the oval in good natural lighting</p>
+
+      <button class="btn btn-primary" id="scan-btn">Scan My Skin</button>
+
+      <canvas id="capture-canvas" style="display:none"></canvas>
+    </div>
+
+    <div id="loading">
+      <div class="spinner"></div>
+      <p style="color:rgba(240,232,240,0.5); font-size:0.88rem;">Analysing your skin...</p>
+    </div>
+
+    <div id="error-msg"></div>
+
+    <div id="results">
+      <div class="skin-type-badge">
+        <div class="label">Your skin type</div>
+        <div class="type" id="skin-type-text"></div>
+        <div class="desc" id="skin-desc"></div>
+      </div>
+
+      <div class="concerns" id="concerns-list"></div>
+
+      <div class="routine-section">
+        <h3>☀️ Morning Routine</h3>
+        <div class="step-list" id="morning-steps"></div>
+      </div>
+
+      <div class="routine-section">
+        <h3>🌙 Evening Routine</h3>
+        <div class="step-list" id="evening-steps"></div>
+      </div>
+
+      <div class="tips-card">
+        <h3>Pro Tips</h3>
+        <ul id="tips-list"></ul>
+      </div>
+
+      <div class="scan-again">
+        <button class="btn btn-primary" onclick="resetScan()">Scan Again</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video')
+    const scanBtn = document.getElementById('scan-btn')
+    const captureCanvas = document.getElementById('capture-canvas')
+    const loading = document.getElementById('loading')
+    const errorMsg = document.getElementById('error-msg')
+    const results = document.getElementById('results')
+    const cameraSection = document.getElementById('camera-section')
+
+    // Start webcam
+    navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, facingMode: 'user' } })
+      .then(stream => { video.srcObject = stream })
+      .catch(() => showError('Camera access denied. Please allow camera permission and refresh.'))
+
+    scanBtn.addEventListener('click', async () => {
+      scanBtn.disabled = true
+      cameraSection.style.display = 'none'
+      loading.style.display = 'flex'
+      errorMsg.style.display = 'none'
+
+      // Capture frame
+      captureCanvas.width  = video.videoWidth  || 640
+      captureCanvas.height = video.videoHeight || 480
+      captureCanvas.getContext('2d').drawImage(video, 0, 0)
+      const imageData = captureCanvas.toDataURL('image/jpeg', 0.92)
+
+      try {
+        const res = await fetch('/analyze', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: imageData }),
+        })
+        const data = await res.json()
+
+        loading.style.display = 'none'
+
+        if (!res.ok) {
+          showError(data.error || 'Analysis failed. Try again.')
+          cameraSection.style.display = 'flex'
+          scanBtn.disabled = false
+          return
+        }
+
+        renderResults(data)
+      } catch {
+        loading.style.display = 'none'
+        showError('Something went wrong. Please try again.')
+        cameraSection.style.display = 'flex'
+        scanBtn.disabled = false
+      }
+    })
+
+    function renderResults(data) {
+      document.getElementById('skin-type-text').textContent = data.skin_type
+      document.getElementById('skin-desc').textContent = data.routine.description
+
+      const concernsList = document.getElementById('concerns-list')
+      concernsList.innerHTML = data.concerns.length
+        ? data.concerns.map(c => `<span class="concern-tag">${c}</span>`).join('')
+        : '<span class="concern-tag">No major concerns detected</span>'
+
+      renderSteps('morning-steps', data.routine.morning)
+      renderSteps('evening-steps', data.routine.evening)
+
+      const tipsList = document.getElementById('tips-list')
+      tipsList.innerHTML = data.routine.tips.map(t => `<li>${t}</li>`).join('')
+
+      results.style.display = 'block'
+      results.scrollIntoView({ behavior: 'smooth' })
+    }
+
+    function renderSteps(id, steps) {
+      document.getElementById(id).innerHTML = steps.map(([name, detail], i) => `
+        <div class="step">
+          <div class="step-num">${i + 1}</div>
+          <div class="step-content">
+            <div class="step-name">${name}</div>
+            <div class="step-detail">${detail}</div>
+          </div>
+        </div>`).join('')
+    }
+
+    function showError(msg) {
+      errorMsg.textContent = msg
+      errorMsg.style.display = 'block'
+    }
+
+    function resetScan() {
+      results.style.display = 'none'
+      errorMsg.style.display = 'none'
+      cameraSection.style.display = 'flex'
+      scanBtn.disabled = false
+    }
+  </script>
+</body>
+</html>
